@@ -10,6 +10,9 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
+        primary: '#0047db',
+        secondary: '#007af3',
+        accent: '#cce4ff',
         'levioso-dark': '#0e0f1b',
         'levioso-deep': '#090e2a',
         'levioso-purple': '#5e5adb',
