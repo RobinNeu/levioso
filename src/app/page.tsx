@@ -1,103 +1,179 @@
-import Image from "next/image";
+'use client'
 
-export default function Home() {
+import { useCallback, useEffect, useState } from 'react'
+import JourneyCanvas from '@/components/journey/JourneyCanvas'
+import NodeSidebar from '@/components/journey/NodeSidebar'
+import TopNav from '@/components/journey/TopNav'
+import StatusBar from '@/components/journey/StatusBar'
+import AiPanel from '@/components/journey/AiPanel'
+import { JourneyProvider, useJourney, useJourneyFromStorage } from '@/lib/journey/JourneyProvider'
+import { snapToGrid, serializeJourney } from '@/lib/journey/utils'
+
+function JourneyBuilderShell() {
+  const {
+    nodes,
+    connections,
+    viewport,
+    saveJourney,
+    loadJourney,
+    applyTemplate,
+    captureHistory,
+    history,
+    future,
+    undo,
+    redo,
+    selectedNodeIds,
+    removeNode,
+    duplicateSelected,
+    cycleWarning,
+    addNode,
+  } = useJourney()
+  const loadFromStorage = useJourneyFromStorage()
+  const [statusMessage, setStatusMessage] = useState<string>('')
+  const [lastSaved, setLastSaved] = useState<Date | null>(null)
+
+  useEffect(() => {
+    loadFromStorage()
+  }, [loadFromStorage])
+
+  const handleSave = useCallback(() => {
+    const data = saveJourney()
+    setLastSaved(new Date())
+    setStatusMessage('Journey saved locally.')
+    console.info('Journey JSON', serializeJourney(data.nodes, data.connections))
+  }, [saveJourney])
+
+  const handleLoad = useCallback(() => {
+    loadFromStorage()
+    setStatusMessage('Journey restored from local storage.')
+  }, [loadFromStorage])
+
+  const handleClear = useCallback(() => {
+    captureHistory()
+    loadJourney({ nodes: [], connections: [] })
+    setStatusMessage('Canvas cleared.')
+  }, [captureHistory, loadJourney])
+
+  const handleTemplateSelect = useCallback(
+    (name: string) => {
+      if (!name) return
+      applyTemplate(name)
+      setStatusMessage(`Template “${name}” loaded.`)
+    },
+    [applyTemplate],
+  )
+
+  const runJourneyAudit = useCallback(async () => {
+    const description = nodes
+      .map((node, index) => `${index + 1}. ${node.label} – ${node.description || 'No description provided.'}`)
+      .join('\n')
+    return `AI audit summary placeholder:\nNodes: ${nodes.length}\nConnections: ${connections.length}\n\n${description}`
+  }, [connections.length, nodes])
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) {
+        return
+      }
+      const meta = event.metaKey || event.ctrlKey
+      if (meta && event.key.toLowerCase() === 'z') {
+        event.preventDefault()
+        if (event.shiftKey) {
+          redo()
+        } else {
+          undo()
+        }
+      } else if (meta && event.key.toLowerCase() === 'd') {
+        event.preventDefault()
+        captureHistory()
+        duplicateSelected()
+      } else if (meta && event.key.toLowerCase() === 's') {
+        event.preventDefault()
+        handleSave()
+      } else if (event.key === 'Delete' || event.key === 'Backspace') {
+        if (selectedNodeIds.length > 0) {
+          event.preventDefault()
+          captureHistory()
+          for (const id of selectedNodeIds) {
+            removeNode(id)
+          }
+        }
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [captureHistory, duplicateSelected, handleSave, redo, removeNode, selectedNodeIds, undo])
+
+  const handleAddCustom = useCallback(() => {
+    const x = snapToGrid((-viewport.x + 360) / viewport.scale)
+    const y = snapToGrid((-viewport.y + 240) / viewport.scale)
+    captureHistory()
+    addNode({
+      type: 'custom',
+      label: 'New Journey Step',
+      description: '',
+      position: { x, y },
+      targetAudience: '',
+      painPoints: '',
+      funnelStage: '',
+    })
+  }, [addNode, captureHistory, viewport])
+
+  useEffect(() => {
+    if (!statusMessage) return
+    const timeout = setTimeout(() => setStatusMessage(''), 3000)
+    return () => clearTimeout(timeout)
+  }, [statusMessage])
+
+  const journeyAnalyseHandler = useCallback(async () => {
+    const summary = await runJourneyAudit()
+    setStatusMessage('AI journey audit generated (placeholder).')
+    return summary
+  }, [runJourneyAudit])
+
   return (
-    <div className="grid grid-rows-[20px_1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 gap-16 sm:p-20 font-[family-name:var(--font-geist-sans)]">
-      <main className="flex flex-col gap-[32px] row-start-2 items-center sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol className="list-inside list-decimal text-sm/6 text-center sm:text-left font-[family-name:var(--font-geist-mono)]">
-          <li className="mb-2 tracking-[-.01em]">
-            Get started by editing{" "}
-            <code className="bg-black/[.05] dark:bg-white/[.06] px-1 py-0.5 rounded font-[family-name:var(--font-geist-mono)] font-semibold">
-              src/app/page.tsx
-            </code>
-            .
-          </li>
-          <li className="tracking-[-.01em]">
-            Save and see your changes instantly.
-          </li>
-        </ol>
-
-        <div className="flex gap-4 items-center flex-col sm:flex-row">
-          <a
-            className="rounded-full border border-solid border-transparent transition-colors flex items-center justify-center bg-foreground text-background gap-2 hover:bg-[#383838] dark:hover:bg-[#ccc] font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 sm:w-auto"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
-            />
-            Deploy now
-          </a>
-          <a
-            className="rounded-full border border-solid border-black/[.08] dark:border-white/[.145] transition-colors flex items-center justify-center hover:bg-[#f2f2f2] dark:hover:bg-[#1a1a1a] hover:border-transparent font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 w-full sm:w-auto md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Read our docs
-          </a>
+    <div className="flex h-screen flex-col bg-[#f5f7fa] text-slate-900">
+      <TopNav
+        onSave={handleSave}
+        onLoad={handleLoad}
+        onClear={handleClear}
+        onTemplateSelect={handleTemplateSelect}
+        onJourneyAnalyse={journeyAnalyseHandler}
+      />
+      {statusMessage && (
+        <div className="absolute left-1/2 top-20 z-50 -translate-x-1/2 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-slate-600 shadow">
+          {statusMessage}
         </div>
-      </main>
-      <footer className="row-start-3 flex gap-[24px] flex-wrap items-center justify-center">
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
+      )}
+      <div className="flex flex-1 overflow-hidden">
+        <NodeSidebar onAddCustom={handleAddCustom} />
+        <JourneyCanvas />
+        <AiPanel onJourneyAnalyse={journeyAnalyseHandler} />
+      </div>
+      <StatusBar
+        zoom={viewport.scale}
+        nodeCount={nodes.length}
+        connectionCount={connections.length}
+        cycleWarning={cycleWarning}
+        onUndo={undo}
+        onRedo={redo}
+        canUndo={history.length > 0}
+        canRedo={future.length > 0}
+      />
+      <div className="border-t border-white/40 bg-white/70 px-6 py-2 text-xs text-slate-500">
+        <div className="flex items-center justify-between">
+          <span>Press Space + Drag to pan · Shift + Click for multi-select · Double-click a node to edit.</span>
+          {lastSaved && <span>Last saved {lastSaved.toLocaleTimeString()}</span>}
+        </div>
+      </div>
     </div>
-  );
+  )
+}
+
+export default function JourneyBuilderPage() {
+  return (
+    <JourneyProvider>
+      <JourneyBuilderShell />
+    </JourneyProvider>
+  )
 }
